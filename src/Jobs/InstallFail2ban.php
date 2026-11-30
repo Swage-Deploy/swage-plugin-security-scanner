@@ -131,7 +131,7 @@ class InstallFail2ban implements ShouldBeUnique, ShouldQueue
         echo "fail2ban is installed."
         BASH);
 
-        ScannerState::for($this->server)->update(['fail2ban_installed' => true, 'fail2ban_ignores_panel' => true, 'fail2ban_recidive_reads_log' => true, 'fail2ban_sshd_counts_hour' => true, 'fail2ban_bans_permanently' => true]);
+        ScannerState::for($this->server)->update(['fail2ban_installed' => true, 'fail2ban_ignores_panel' => true, 'fail2ban_recidive_reads_log' => true, 'fail2ban_sshd_counts_hour' => true, 'fail2ban_bans_permanently' => true, 'fail2ban_probes_spare_wordpress' => true]);
     }
 
     /**

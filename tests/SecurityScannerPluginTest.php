@@ -278,6 +278,23 @@ test('requests for backups and php scripts only count as probes when they fail',
     ]);
 });
 
+test('requests for wordpress paths only count as probes when they fail, apart from its config', function () {
+    $events = app(NginxAccessParser::class)->parse(implode("\n", [
+        accessLine('203.0.113.9', 'GET /wp-login.php HTTP/1.1', 404),
+        accessLine('203.0.113.9', 'GET /wp-admin/setup-config.php HTTP/1.1', 403),
+        accessLine('203.0.113.9', 'GET /wp-config.php.bak HTTP/1.1', 200),
+        accessLine('203.0.113.10', 'GET /wp-content/uploads/2026/11/NASA-610x407.jpg HTTP/2.0', 301),
+        accessLine('203.0.113.10', 'GET /wp-includes/js/jquery/jquery.min.js HTTP/2.0', 200),
+        accessLine('203.0.113.10', 'GET /wp-admin/ HTTP/2.0', 302),
+    ]), 'example.com');
+
+    expect(collect($events)->map(fn ($event) => [$event->kind, $event->target])->all())->toBe([
+        [EventKind::HttpProbe, '/wp-login.php'],
+        [EventKind::HttpProbe, '/wp-admin/setup-config.php'],
+        [EventKind::HttpProbe, '/wp-config.php.bak'],
+    ]);
+});
+
 test('a scan counts events per address and hour, raises no alert for brute force attempts, and remembers where it stopped', function () {
     Event::fake([AlertRaised::class]);
     $server = Server::factory()->create();
@@ -460,6 +477,33 @@ test('servers whose fail2ban bans only last a while are offered an update', func
     expect(scan($server))
         ->fail2ban_bans_permanently->toBeTrue()
         ->and(ScannerState::for($server)->needsFail2banUpdate())->toBeFalse();
+});
+
+test('servers whose fail2ban bans visitors following old wordpress links are offered an update', function () {
+    $server = Server::factory()->create();
+
+    scannedServer(banned: "jails sshd, recidive, swage-probes\nignores-panel yes\nrecidive-reads-log yes\nsshd-counts-hour yes\nbans-permanently yes\nprobes-spare-wordpress no\n203.0.113.9");
+    $state = scan($server);
+
+    expect(bannedIps($server))->toBe(['203.0.113.9']);
+
+    expect($state)
+        ->fail2ban_probes_spare_wordpress->toBeFalse()
+        ->and($state->needsFail2banUpdate())->toBeTrue();
+
+    Livewire::actingAs($server->user)->test(SecurityPanel::class, ['server' => $server])
+        ->assertSee('fail2ban bans visitors following old WordPress links')
+        ->assertSee('Update fail2ban');
+
+    scannedServer(banned: "jails sshd, recidive, swage-probes\nignores-panel yes\nrecidive-reads-log yes\nsshd-counts-hour yes\nbans-permanently yes\nprobes-spare-wordpress yes\n203.0.113.9");
+
+    expect(scan($server))
+        ->fail2ban_probes_spare_wordpress->toBeTrue()
+        ->and(ScannerState::for($server)->needsFail2banUpdate())->toBeFalse();
+});
+
+test('the scan script asks whether fail2ban\'s probes filter spares visitors following old wordpress links', function () {
+    expect((new ScanScript('@@M'))->render([]))->toContain("grep -qs 'wp-(admin|login|content|includes|config))$' /etc/fail2ban/filter.d/swage-probes.conf && echo 'probes-spare-wordpress no' || echo 'probes-spare-wordpress yes'");
 });
 
 test('the scan script asks whether fail2ban bans for good', function () {
@@ -665,6 +709,8 @@ test('fail2ban is installed with the server\'s ssh port', function () {
     $shell->assertRan("[swage-probes]\nenabled = true\nport = http,https\nfilter = swage-probes\nlogpath = /var/log/nginx/*access.log\nbackend = auto\nfindtime = 1d\nmaxretry = 5\nbantime = -1\n");
     $shell->assertRan('prefregex = ^<HOST> \S+ \S+ \[\] "[A-Z]+ <F-CONTENT>[^ "]+[^"]*" \d{3}</F-CONTENT>');
     $shell->assertRan('(?i:\.(sql|bak|old|swp|tar|gz|zip|7z|rar)(?=[?\s"]|$))[^"]*" 40[34]$');
+    $shell->assertRan('(?i:/wp-(admin|login|content|includes))[^"]*" 40[34]$');
+    $shell->assertRan("(?i:/node_modules/)\n            (?i:/wp-config)\n");
     $shell->assertRan("failregex = (?i:/\.(env|git|svn|hg|aws|ssh|docker|vscode|idea|DS_Store|htpasswd|htaccess|npmrc))\n            (?i:/node_modules/)\n            (?i:/wp-");
     $shell->assertRan('(?i:(\.\./|%%2e%%2e))');
     $shell->assertRan('ignoreip = 127.0.0.1/8 ::1 @SWAGE_PANEL_ADDRESS@ 173.245.48.0/20');
@@ -678,7 +724,8 @@ test('fail2ban is installed with the server\'s ssh port', function () {
         ->fail2ban_ignores_panel->toBeTrue()
         ->fail2ban_recidive_reads_log->toBeTrue()
         ->fail2ban_sshd_counts_hour->toBeTrue()
-        ->fail2ban_bans_permanently->toBeTrue();
+        ->fail2ban_bans_permanently->toBeTrue()
+        ->fail2ban_probes_spare_wordpress->toBeTrue();
 });
 
 test('fail2ban never bans the address swage connects from', function () {

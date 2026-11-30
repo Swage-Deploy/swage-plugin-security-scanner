@@ -106,6 +106,10 @@ final readonly class ScanScript
             [ "\$(fail2ban-client get sshd findtime 2>/dev/null)" -ge 3600 ] 2>/dev/null && echo 'sshd-counts-hour yes' || echo 'sshd-counts-hour no'
             # Jails installed before bans were permanent let addresses back in after an hour.
             [ "\$(fail2ban-client get sshd bantime 2>/dev/null)" = '-1' ] && echo 'bans-permanently yes' || echo 'bans-permanently no'
+            # Probes filters written before WordPress's paths only counted when they failed ban visitors to redirected links.
+            if [ -f /etc/fail2ban/filter.d/{$probesJail}.conf ]; then
+                grep -qs 'wp-(admin|login|content|includes|config))\$' /etc/fail2ban/filter.d/{$probesJail}.conf && echo 'probes-spare-wordpress no' || echo 'probes-spare-wordpress yes'
+            fi
             for jail in sshd recidive {$probesJail}; do
                 fail2ban-client status "\$jail" 2>/dev/null | sed -n 's/.*Banned IP list:[[:space:]]*//p'
             done
@@ -232,6 +236,11 @@ final readonly class ScanScript
         if (preg_match('/^bans-permanently (yes|no)$/m', $rest, $permanent)) {
             $result->fail2banBansPermanently = $permanent[1] === 'yes';
             $rest = str_replace($permanent[0], '', $rest);
+        }
+
+        if (preg_match('/^probes-spare-wordpress (yes|no)$/m', $rest, $wordpress)) {
+            $result->fail2banProbesSpareWordPress = $wordpress[1] === 'yes';
+            $rest = str_replace($wordpress[0], '', $rest);
         }
 
         if (preg_match('/^jails ?(.*)$/m', $rest, $jails)) {

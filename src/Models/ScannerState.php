@@ -15,7 +15,7 @@ use Swage\SecurityScanner\Jobs\InstallFail2ban;
  * @property array{journal?: string|null, files?: array<string, array{inode: int, offset: int}>}|null $cursors
  */
 #[Table('security_scanner_states')]
-#[Fillable(['server_id', 'enabled', 'cursors', 'panel_address', 'fail2ban_installed', 'fail2ban_jails', 'fail2ban_ignores_panel', 'fail2ban_recidive_reads_log', 'fail2ban_sshd_counts_hour', 'fail2ban_bans_permanently', 'last_scanned_at', 'last_error'])]
+#[Fillable(['server_id', 'enabled', 'cursors', 'panel_address', 'fail2ban_installed', 'fail2ban_jails', 'fail2ban_ignores_panel', 'fail2ban_recidive_reads_log', 'fail2ban_sshd_counts_hour', 'fail2ban_bans_permanently', 'fail2ban_probes_spare_wordpress', 'last_scanned_at', 'last_error'])]
 class ScannerState extends Model
 {
     /**
@@ -43,6 +43,7 @@ class ScannerState extends Model
             'fail2ban_recidive_reads_log' => 'boolean',
             'fail2ban_sshd_counts_hour' => 'boolean',
             'fail2ban_bans_permanently' => 'boolean',
+            'fail2ban_probes_spare_wordpress' => 'boolean',
             'last_scanned_at' => 'datetime',
         ];
     }
@@ -71,11 +72,22 @@ class ScannerState extends Model
 
     /**
      * Determine if fail2ban needs updating, because it could ban Swage's own address, never bans repeat offenders for
-     * a week, misses SSH attackers who pace their guesses, only bans for a while, or does not ban probing yet.
+     * a week, misses SSH attackers who pace their guesses, only bans for a while, bans visitors to redirected WordPress
+     * links, or does not ban probing yet.
      */
     public function needsFail2banUpdate(): bool
     {
-        return $this->fail2banCanBanPanel() || $this->fail2banMissesRepeatOffenders() || $this->fail2banMissesPacedSsh() || $this->fail2banBansTemporarily() || $this->fail2banMissesProbes();
+        return $this->fail2banCanBanPanel() || $this->fail2banMissesRepeatOffenders() || $this->fail2banMissesPacedSsh() || $this->fail2banBansTemporarily() || $this->fail2banBansWordPressVisitors() || $this->fail2banMissesProbes();
+    }
+
+    /**
+     * Determine if fail2ban's probes filter was written when every request for a WordPress path counted, even ones a
+     * site serves or redirects, so visitors following old WordPress links are banned. Servers not scanned since this
+     * was checked can't tell.
+     */
+    public function fail2banBansWordPressVisitors(): bool
+    {
+        return $this->fail2ban_installed && $this->fail2ban_probes_spare_wordpress === false;
     }
 
     /**

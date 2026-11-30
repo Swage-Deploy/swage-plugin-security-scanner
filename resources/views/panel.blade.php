@@ -205,6 +205,9 @@
                     @elseif ($this->state->fail2banMissesPacedSsh())
                         <flux:callout.heading>{{ __('fail2ban misses slow SSH attacks') }}</flux:callout.heading>
                         <flux:callout.text>{{ __('It only bans addresses after five failed logins in ten minutes, so attackers who pace their guesses are never banned. Update it to count failed logins over an hour.') }}</flux:callout.text>
+                    @elseif ($this->state->fail2banBansWordPressVisitors())
+                        <flux:callout.heading>{{ __('fail2ban bans visitors following old WordPress links') }}</flux:callout.heading>
+                        <flux:callout.text>{{ __('It counts every request for a WordPress path, such as /wp-content/uploads, as probing, even when a site serves or redirects it. A reader opening an email with a few old image links can be banned for good. Update it to count those only when they fail.') }}</flux:callout.text>
                     @else
                         <flux:callout.heading>{{ __('fail2ban doesn\'t ban probing yet') }}</flux:callout.heading>
                         <flux:callout.text>{{ __('It was installed before the scanner could ban addresses probing sites. Update it to add the probes jail.') }}</flux:callout.text>

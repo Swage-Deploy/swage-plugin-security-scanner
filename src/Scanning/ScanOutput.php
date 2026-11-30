@@ -62,6 +62,11 @@ final class ScanOutput
     public ?bool $fail2banBansPermanently = null;
 
     /**
+     * Whether fail2ban's probes filter only counts WordPress's paths when they fail, or null when it has no probes filter.
+     */
+    public ?bool $fail2banProbesSpareWordPress = null;
+
+    /**
      * The addresses in nginx's deny list, or null when the server does not run nginx.
      *
      * @var list<string>|null

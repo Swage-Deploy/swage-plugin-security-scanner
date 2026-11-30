@@ -76,6 +76,7 @@ class ReviewRecords
                 'misses_repeat_offenders' => $state->fail2banMissesRepeatOffenders(),
                 'misses_paced_ssh_guessing' => $state->fail2banMissesPacedSsh(),
                 'misses_permanent_bans' => $state->fail2banBansTemporarily(),
+                'misses_sparing_wordpress_visitors' => $state->fail2banBansWordPressVisitors(),
                 'misses_probes' => $state->fail2banMissesProbes(),
             ],
         ];

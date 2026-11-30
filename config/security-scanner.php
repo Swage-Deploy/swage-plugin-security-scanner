@@ -17,7 +17,7 @@ return [
     'probes' => [
         '~/\.(env|git|svn|hg|aws|ssh|docker|vscode|idea|DS_Store|htpasswd|htaccess|npmrc)~i',
         '~/node_modules/~i',
-        '~/wp-(admin|login|content|includes|config)~i',
+        '~/wp-config~i',
         '~/xmlrpc\.php~i',
         '~/(phpmyadmin|pma|myadmin|adminer|phpinfo)~i',
         '~/vendor/phpunit~i',
@@ -29,8 +29,11 @@ return [
 
     // Requests for paths matching these patterns are only counted as probing when they fail with a 403 or 404. Scanners
     // guess at backups and PHP scripts that aren't there, but a site can serve real downloads or an old script, and
-    // visitors to those shouldn't be banned. They can't match a space or quote, so fail2ban matches them the same way.
+    // visitors to those shouldn't be banned. The same goes for WordPress's paths: sites moved from WordPress redirect
+    // its old upload and page links, and readers following them, often several images at once from an email, shouldn't
+    // be banned. They can't match a space or quote, so fail2ban matches them the same way.
     'probes_when_failed' => [
+        '~/wp-(admin|login|content|includes)~i',
         '~\.(sql|bak|old|swp|tar|gz|zip|7z|rar)(?=[?\s"]|$)~i',
         '~/(?!index\.php)[^/?\s"]+\.php~i',
     ],
