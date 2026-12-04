@@ -48,17 +48,22 @@ class NginxAccessParser
         return $events;
     }
 
+    /**
+     * Probes are matched on the request's path alone, so a query string such as ?next=/wp-admin is never a probe.
+     */
     protected function classify(string $method, string $path, int $status): ?EventKind
     {
+        $pathOnly = strstr($path, '?', true) ?: $path;
+
         foreach (config('security-scanner.probes') as $pattern) {
-            if (preg_match($pattern, $path)) {
+            if (preg_match($pattern, $pathOnly)) {
                 return EventKind::HttpProbe;
             }
         }
 
         if (in_array($status, [403, 404], true)) {
             foreach (config('security-scanner.probes_when_failed') as $pattern) {
-                if (preg_match($pattern, $path)) {
+                if (preg_match($pattern, $pathOnly)) {
                     return EventKind::HttpProbe;
                 }
             }

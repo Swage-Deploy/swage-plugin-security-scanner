@@ -21,6 +21,9 @@
                 </flux:table.cell>
                 <flux:table.cell :title="$address['last_seen_at']?->toDayDateTimeString()">{{ $address['last_seen_at']?->diffForHumans() ?? __('Not in the last 24 hours') }}</flux:table.cell>
                 <flux:table.cell align="end">
+                    @if ($canManage && ($banned ?? false))
+                        <flux:button size="sm" variant="ghost" icon="lock-open" wire:click="unban('{{ $address['ip'] }}')" wire:confirm="{{ __('Lift fail2ban\'s ban on :ip? It can reach SSH and the sites again, and is banned again if it carries on failing.', ['ip' => $address['ip']]) }}" :tooltip="__('Unban')" />
+                    @endif
                     @if ($canManage && ! $address['blocked'])
                         <flux:button size="sm" variant="ghost" icon="no-symbol" wire:click="block('{{ $address['ip'] }}')" wire:confirm.danger="{{ __('Block :ip from SSH and every site on this server?', ['ip' => $address['ip']]) }}" :tooltip="__('Block in the firewall')" />
                     @endif

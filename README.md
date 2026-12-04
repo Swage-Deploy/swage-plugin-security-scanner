@@ -35,16 +35,21 @@ The scanner is turned on per server, from the server's **Plugins** tab.
 
 2. **Turn it on** for each server under **Servers → *server* → Plugins → Security scanner**.
 
-3. Optionally, **install fail2ban** from the same panel. It bans an address for good:
+3. Optionally, **install fail2ban** from the same panel. It bans an address:
 
    - from SSH after 10 failed logins in a day,
-   - from the server's sites after 5 probes for vulnerable files (see below) in a day.
+   - from the server's sites after 5 probes for vulnerable files (see below) in a day,
+   - from the server's sites after 20 requests in a day that only count as probes when they fail, such as missing PHP scripts, backups or WordPress logins. People make those by accident, such as opening an old article that links scripts or files a site no longer has, so they have a jail of their own, `swage-failed-probes`, with a higher limit.
 
-   fail2ban keeps permanent bans in its database, so they last through restarts. To let a banned address back in, trust it (see below), which lifts its ban. **Unban all** lifts every ban at once, to keep the list from growing for ever: it stops fail2ban, deletes the bans saved in its database, empties its nginx deny files and starts it again, which takes a moment however many addresses are banned. The failures fail2ban had counted are forgotten too, and addresses blocked from the panel stay blocked. Servers without nginx don't get the probes ban. No jail ever bans the address Swage connects from, so failed logins or probes from it cannot lock Swage out. The address is taken from Swage's SSH connection when fail2ban is installed. If fail2ban was installed by an earlier version of the plugin, without the probes ban, without leaving Swage's address alone, with a week long ban that never applied, counting failed SSH logins over only ten minutes, with bans that end after an hour, or counting every request for a WordPress path as probing, the panel offers **Update fail2ban**. Updating keeps the bans already in place, and their hour runs out as before. The week long ban reads the bans fail2ban writes to `/var/log/fail2ban.log`. Earlier versions read the journal instead, where those bans never appear, so addresses came back every hour. Counting over ten minutes let attackers who pace their guesses, a few every ten minutes all day, go unbanned.
+   A ban starts at an hour, and each time fail2ban bans the same address again it lasts twice as long, up to four weeks. Someone banned by mistake gets back in on their own, while scanners that keep coming back stay out for longer and longer. fail2ban remembers past bans for eight weeks to work that out (`dbpurgeage` in `/etc/fail2ban/fail2ban.d/swage.conf`), and keeps bans in its database, so they last through restarts.
+
+   To let a banned address back in straight away, press **Unban** beside it under fail2ban. It can be banned again if it carries on failing. To stop fail2ban ever banning an address, such as your office's, trust it (see below), which also lifts its ban. **Unban all** lifts every ban at once: it stops fail2ban, deletes the bans saved in its database, empties its nginx deny files and starts it again, which takes a moment however many addresses are banned. The failures fail2ban had counted, and the past bans it lengthens bans from, are forgotten too, and addresses blocked from the panel stay blocked. Servers without nginx don't get the probes bans. No jail ever bans the address Swage connects from, so failed logins or probes from it cannot lock Swage out. The address is taken from Swage's SSH connection when fail2ban is installed.
+
+   If fail2ban was installed by an earlier version of the plugin, the panel offers **Update fail2ban**. That's the case if it doesn't ban probing, doesn't leave Swage's address alone, has a week long ban that never applied, counts failed SSH logins over only ten minutes, or has bans that don't grow. Bans that don't grow are either for good, which can lock out a site's own editors over a few missing images, or end after an hour however often an address comes back. Updating keeps the bans already in place. Bans for good from earlier versions stay until you lift them. The week long ban reads the bans fail2ban writes to `/var/log/fail2ban.log`. Earlier versions read the journal instead, where those bans never appear, so addresses came back every hour. Counting over ten minutes let attackers who pace their guesses, a few every ten minutes all day, go unbanned.
 
 ## What it looks for
 
-The scanner counts failed and unknown-user SSH logins, failed sudo attempts, site login form submissions, denied requests, and probes for vulnerable files: requests for paths such as `/.env`, `/.git`, `/node_modules`, `/wp-config.php` or `/vendor/phpunit`. Requests for backups and archives (`.sql`, `.zip`, `.bak` and the like) or a PHP script other than `index.php`, and requests for WordPress's `/wp-admin`, `/wp-login`, `/wp-content` and `/wp-includes`, only count when they fail with a 403 or 404. That way visitors downloading a site's real files, using an old script it still serves, or following old WordPress links that a site moved from WordPress redirects, such as the images in an email, aren't counted or banned. These show in the panel's totals and busiest addresses, and fail2ban bans the addresses behind repeated SSH failures and probing.
+The scanner counts failed and unknown-user SSH logins, failed sudo attempts, site login form submissions, denied requests, and probes for vulnerable files: requests for paths such as `/.env`, `/.git`, `/node_modules`, `/wp-config.php` or `/vendor/phpunit`. Short names such as `/pma`, `/actuator` and `/solr` only count as a whole part of the path, so `/pmax` doesn't, and only the path is matched, never the query string, so `/search?q=.env` doesn't count either. Requests for backups and archives (`.sql`, `.zip`, `.bak` and the like), a PHP script other than `index.php`, or WordPress's `/wp-admin` and `/wp-login` only count when they fail with a 403 or 404, and fail2ban needs more of them before it bans. That way visitors downloading a site's real files or using an old script it still serves aren't counted. Requests for WordPress's `/wp-content` and `/wp-includes` never count: sites moved from WordPress keep articles that link its images, and someone reading or editing one shouldn't be banned because the images are gone. These show in the panel's totals and busiest addresses, and fail2ban bans the addresses behind repeated SSH failures and probing.
 
 Only SSH logins raise alerts:
 
@@ -57,15 +62,15 @@ Events from Cloudflare's own addresses aren't counted. nginx logs them for reque
 
 Each rule keeps at most one open alert per address. Further activity counts on that alert, and a new alert only opens after the earlier one is resolved. Swage's own SSH logins aren't counted: the scanner learns the address Swage connects from on each scan.
 
-The panel also shows totals for the last 24 hours, the busiest hostile addresses, the addresses blocked in the firewall, and whether fail2ban is installed. Each table shows ten rows a page. Addresses fail2ban has banned, in its `sshd`, `swage-probes` or `recidive` jail, are listed under fail2ban with what they did in the last 24 hours, rather than among the busiest addresses. Alerts about an address fail2ban has banned, or that is blocked, are left out of the open alerts while the ban or block lasts.
+The panel also shows totals for the last 24 hours, the busiest hostile addresses, the addresses blocked in the firewall, and whether fail2ban is installed. Each table shows ten rows a page. Addresses fail2ban has banned, in its `sshd`, `swage-probes`, `swage-failed-probes` or `recidive` jail, are listed under fail2ban with what they did in the last 24 hours, rather than among the busiest addresses. Alerts about an address fail2ban has banned, or that is blocked, are left out of the open alerts while the ban or block lasts.
 
 ### Banning probes with fail2ban
 
-The `swage-probes` jail reads every access log in `/var/log/nginx` and matches each request's path, and its response status, against the same patterns the scanner counts as probes. Cloudflare's addresses are never banned. When a new site's access log appears, the next scan reloads the jail so fail2ban reads it too.
+The `swage-probes` and `swage-failed-probes` jails read every access log in `/var/log/nginx` and match each request's path, and its response status, against the same patterns the scanner counts as probes: `swage-probes` the ones that always count, and `swage-failed-probes` the ones that only count when they fail. Cloudflare's addresses are never banned. When a new site's access log appears, the next scan reloads the jails so fail2ban reads it too.
 
-Its bans, and the `recidive` bans left from earlier versions, are applied in two places, like blocking an address:
+Their bans, and the `recidive` bans, are applied in two places, like blocking an address:
 
-- **The firewall**, on ports 80 and 443 for `swage-probes` and every port for `recidive`.
+- **The firewall**, on ports 80 and 443 for the probes jails and every port for `recidive`.
 - **nginx**, with a `deny <address>;` line in `/etc/nginx/conf.d/swage-fail2ban-<jail>.conf`, followed by a reload. Visitors to sites proxied by Cloudflare connect from Cloudflare's addresses, so the firewall never sees them, but nginx takes the visitor's address from Cloudflare's header and gives them a 403.
 
 Each jail keeps its own file, so one jail's ban ending doesn't lift another jail's ban of the same address. fail2ban empties the files when it stops and fills them again when it starts. nginx is only reloaded when its config passes `nginx -t`.
@@ -124,6 +129,7 @@ When the [AI review](https://github.com/Swage-Deploy/swage-plugin-ai-review) plu
 - only events counted as SSH logins succeeded, and the usernames attackers tried don't show which accounts exist,
 - busy hostile addresses that aren't banned or blocked are normal, so the review doesn't ask for addresses to be blocked by hand, and only reports them when fail2ban is missing or not keeping up, when one address attacks far harder than the rest without being banned, or when one did more than fail, such as logging in,
 - a large number of failed SSH attempts or probes isn't a finding on its own while fail2ban is running and keeping up,
+- an address that comes back once its ban ends is fail2ban working as meant, since bans start at an hour and grow,
 - fail2ban's limits shouldn't be lowered for many addresses each guessing a few times, which would ban people who mistype,
 - trusted addresses are left out.
 
@@ -147,8 +153,9 @@ These can be set in Swage's `.env`:
 |---|---|---|
 | `SECURITY_SCANNER_INTERVAL` | `2` | Minutes between scans of each server. |
 | `SECURITY_SCANNER_RETENTION_DAYS` | `14` | Days of counted events to keep. |
-| `SECURITY_SCANNER_SSH_FAILURES` | `10` | Failed SSH logins from one address in a day before fail2ban bans it for good. Servers pick up a change when fail2ban is installed or updated. |
-| `SECURITY_SCANNER_HTTP_PROBES` | `5` | Probes from one address in a day before fail2ban bans it from the sites for good. Servers pick up a change when fail2ban is installed or updated. |
+| `SECURITY_SCANNER_SSH_FAILURES` | `10` | Failed SSH logins from one address in a day before fail2ban bans it. Servers pick up a change when fail2ban is installed or updated. |
+| `SECURITY_SCANNER_HTTP_PROBES` | `5` | Probes from one address in a day before fail2ban bans it from the sites. Servers pick up a change when fail2ban is installed or updated. |
+| `SECURITY_SCANNER_HTTP_FAILED_PROBES` | `20` | Requests that only count as probes when they fail, such as missing PHP scripts or backups, from one address in a day before fail2ban bans it from the sites. Servers pick up a change when fail2ban is installed or updated. |
 
 Scans run on Swage's queue, one at a time per server, and aren't recorded in the server's activity log.
 

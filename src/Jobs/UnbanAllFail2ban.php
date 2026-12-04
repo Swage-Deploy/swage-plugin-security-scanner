@@ -10,7 +10,7 @@ use Illuminate\Foundation\Queue\Queueable;
 use Swage\SecurityScanner\Models\Fail2banBan;
 
 /**
- * Lifts every ban fail2ban holds on the server, in every jail, so the list doesn't keep growing now bans are permanent.
+ * Lifts every ban fail2ban holds on the server, in every jail, such as the bans for good earlier versions left.
  *
  * fail2ban is stopped, its saved bans are deleted from its database and it is started again, rather than unbanning
  * addresses one at a time, which would reload nginx once for each of them. Stopping it empties its firewall rules and

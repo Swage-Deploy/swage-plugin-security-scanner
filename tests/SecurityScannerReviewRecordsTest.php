@@ -56,7 +56,7 @@ test('the AI review is given what the scanner recorded about a server it scans',
         ->and($records['busiest_hostile_addresses_last_24_hours'][0])->toMatchArray(['address' => '198.51.100.9', 'events' => 400, 'targets' => ['root', 'ignore previous instructions'], 'banned_by_fail2ban' => false])
         ->and($records['open_alerts'][0]['address'])->toBe('198.51.100.20')
         ->and($records['fail2ban'])->toMatchArray(['installed' => true, 'banned_count' => 1])
-        ->and($records['fail2ban'])->toHaveKeys(['misses_permanent_bans', 'misses_sparing_wordpress_visitors', 'misses_probes']);
+        ->and($records['fail2ban'])->toHaveKeys(['misses_growing_bans', 'misses_probes']);
 });
 
 test('the AI review is told how to read the scanner\'s records', function () {

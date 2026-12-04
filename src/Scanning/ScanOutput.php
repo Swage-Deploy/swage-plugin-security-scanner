@@ -57,14 +57,9 @@ final class ScanOutput
     public ?bool $fail2banSshdCountsHour = null;
 
     /**
-     * Whether fail2ban's sshd jail bans addresses for good, or null when it could not say.
+     * Whether fail2ban's bans start short and grow each time an address is banned again, or null when it could not say.
      */
-    public ?bool $fail2banBansPermanently = null;
-
-    /**
-     * Whether fail2ban's probes filter only counts WordPress's paths when they fail, or null when it has no probes filter.
-     */
-    public ?bool $fail2banProbesSpareWordPress = null;
+    public ?bool $fail2banBansGrow = null;
 
     /**
      * The addresses in nginx's deny list, or null when the server does not run nginx.

@@ -189,25 +189,22 @@
         </flux:table>
     </x-panel>
 
-    <x-panel icon="lock-closed" :heading="__('fail2ban')" :description="__('Bans addresses for good from SSH after :ssh failed logins in a day, and from sites after :probes probes for vulnerable files in a day, in nginx too, so visitors through Cloudflare are banned as well. Trusting an address lifts its ban.', ['ssh' => config('security-scanner.fail2ban_ssh'), 'probes' => config('security-scanner.fail2ban_probes')])">
+    <x-panel icon="lock-closed" :heading="__('fail2ban')" :description="__('Bans addresses from SSH after :ssh failed logins in a day, and from sites after :probes probes for vulnerable files in a day, or :failed requests for missing scripts, backups or WordPress logins, in nginx too, so visitors through Cloudflare are banned as well. Bans start at an hour and double each time an address comes back, up to four weeks. Trusting an address lifts its ban for good.', ['ssh' => config('security-scanner.fail2ban_ssh'), 'probes' => config('security-scanner.fail2ban_probes'), 'failed' => config('security-scanner.fail2ban_failed_probes')])">
         @if ($this->state->fail2ban_installed)
             @if ($this->state->needsFail2banUpdate())
                 <flux:callout icon="arrow-path" color="amber" class="mb-4">
                     @if ($this->state->fail2banCanBanPanel())
                         <flux:callout.heading>{{ __('fail2ban could lock Swage out of this server') }}</flux:callout.heading>
                         <flux:callout.text>{{ __('It was installed before it left Swage\'s own address alone, so a few failed logins or probes from that address would ban Swage. Update it to exempt the address.') }}</flux:callout.text>
-                    @elseif ($this->state->fail2banBansTemporarily())
-                        <flux:callout.heading>{{ __('fail2ban lets banned addresses back in') }}</flux:callout.heading>
-                        <flux:callout.text>{{ __('It was installed before bans were permanent, so addresses come back once their ban ends. Update it to ban them for good after :ssh failed SSH logins or :probes probes in a day.', ['ssh' => config('security-scanner.fail2ban_ssh'), 'probes' => config('security-scanner.fail2ban_probes')]) }}</flux:callout.text>
+                    @elseif ($this->state->fail2banMissesGrowingBans())
+                        <flux:callout.heading>{{ __('fail2ban can lock people out for good') }}</flux:callout.heading>
+                        <flux:callout.text>{{ __('It bans addresses for good after a few requests for missing files, such as the images of an old article someone opens to edit, which can lock out the site\'s own editors. Update it so bans start at an hour and double each time an address comes back, missing WordPress images aren\'t counted, and it takes :failed missing scripts, backups or WordPress logins to be banned. Bans already in place stay until you lift them.', ['failed' => config('security-scanner.fail2ban_failed_probes')]) }}</flux:callout.text>
                     @elseif ($this->state->fail2banMissesRepeatOffenders())
                         <flux:callout.heading>{{ __('fail2ban never bans addresses for a week') }}</flux:callout.heading>
                         <flux:callout.text>{{ __('Its recidive jail can\'t see fail2ban\'s bans, so addresses banned for an hour come back as soon as the ban ends. Update it to ban them for a week after three bans in a day.') }}</flux:callout.text>
                     @elseif ($this->state->fail2banMissesPacedSsh())
                         <flux:callout.heading>{{ __('fail2ban misses slow SSH attacks') }}</flux:callout.heading>
                         <flux:callout.text>{{ __('It only bans addresses after five failed logins in ten minutes, so attackers who pace their guesses are never banned. Update it to count failed logins over an hour.') }}</flux:callout.text>
-                    @elseif ($this->state->fail2banBansWordPressVisitors())
-                        <flux:callout.heading>{{ __('fail2ban bans visitors following old WordPress links') }}</flux:callout.heading>
-                        <flux:callout.text>{{ __('It counts every request for a WordPress path, such as /wp-content/uploads, as probing, even when a site serves or redirects it. A reader opening an email with a few old image links can be banned for good. Update it to count those only when they fail.') }}</flux:callout.text>
                     @else
                         <flux:callout.heading>{{ __('fail2ban doesn\'t ban probing yet') }}</flux:callout.heading>
                         <flux:callout.text>{{ __('It was installed before the scanner could ban addresses probing sites. Update it to add the probes jail.') }}</flux:callout.text>
@@ -227,7 +224,7 @@
             </div>
             @if ($this->bannedAddresses->total() > 0)
                 <div class="mt-4">
-                    @include('security-scanner::address-table', ['addresses' => $this->bannedAddresses, 'empty' => '', 'paginationClass' => ''])
+                    @include('security-scanner::address-table', ['addresses' => $this->bannedAddresses, 'empty' => '', 'paginationClass' => '', 'banned' => true])
                 </div>
             @endif
         @else

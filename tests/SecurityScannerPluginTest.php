@@ -278,7 +278,7 @@ test('requests for backups and php scripts only count as probes when they fail',
     ]);
 });
 
-test('requests for wordpress paths only count as probes when they fail, apart from its config', function () {
+test('requests for wordpress\'s login and admin only count as probes when they fail, and its missing images never do', function () {
     $events = app(NginxAccessParser::class)->parse(implode("\n", [
         accessLine('203.0.113.9', 'GET /wp-login.php HTTP/1.1', 404),
         accessLine('203.0.113.9', 'GET /wp-admin/setup-config.php HTTP/1.1', 403),
@@ -286,12 +286,35 @@ test('requests for wordpress paths only count as probes when they fail, apart fr
         accessLine('203.0.113.10', 'GET /wp-content/uploads/2026/11/NASA-610x407.jpg HTTP/2.0', 301),
         accessLine('203.0.113.10', 'GET /wp-includes/js/jquery/jquery.min.js HTTP/2.0', 200),
         accessLine('203.0.113.10', 'GET /wp-admin/ HTTP/2.0', 302),
+        accessLine('203.0.113.11', 'GET /wp-content/uploads/2019/04/cover.jpg HTTP/2.0', 404),
+        accessLine('203.0.113.11', 'GET /wp-includes/images/smilies/simple-smile.png HTTP/2.0', 404),
     ]), 'example.com');
 
     expect(collect($events)->map(fn ($event) => [$event->kind, $event->target])->all())->toBe([
         [EventKind::HttpProbe, '/wp-login.php'],
         [EventKind::HttpProbe, '/wp-admin/setup-config.php'],
         [EventKind::HttpProbe, '/wp-config.php.bak'],
+        [EventKind::HttpNotFound, '/wp-content/uploads/2019/04/cover.jpg'],
+        [EventKind::HttpNotFound, '/wp-includes/images/smilies/simple-smile.png'],
+    ]);
+});
+
+test('probes are matched on the path alone, and short names only on a whole part of it', function () {
+    $events = app(NginxAccessParser::class)->parse(implode("\n", [
+        accessLine('203.0.113.9', 'GET /pma/index.php HTTP/1.1', 404),
+        accessLine('203.0.113.9', 'GET /actuator/env HTTP/1.1', 404),
+        accessLine('203.0.113.9', 'POST /_ignition/execute-solution HTTP/1.1', 405),
+        accessLine('203.0.113.10', 'GET /search?q=/.env HTTP/1.1', 200),
+        accessLine('203.0.113.10', 'GET /login?next=/wp-admin HTTP/1.1', 404),
+        accessLine('203.0.113.10', 'GET /pmax-review HTTP/1.1', 404),
+        accessLine('203.0.113.10', 'GET /actuators HTTP/1.1', 404),
+        accessLine('203.0.113.10', 'GET /_ignition/health-check HTTP/1.1', 200),
+    ]), 'example.com');
+
+    expect(collect($events)->where('kind', EventKind::HttpProbe)->pluck('target')->all())->toBe([
+        '/pma/index.php',
+        '/actuator/env',
+        '/_ignition/execute-solution',
     ]);
 });
 
@@ -456,58 +479,31 @@ test('servers whose sshd jail only counts failed logins over ten minutes are off
         ->and(ScannerState::for($server)->needsFail2banUpdate())->toBeFalse();
 });
 
-test('servers whose fail2ban bans only last a while are offered an update', function () {
+test('servers whose fail2ban bans don\'t grow are offered an update', function () {
     $server = Server::factory()->create();
 
-    scannedServer(banned: "jails sshd, recidive, swage-probes\nignores-panel yes\nrecidive-reads-log yes\nsshd-counts-hour yes\nbans-permanently no\n203.0.113.9");
+    scannedServer(banned: "jails sshd, recidive, swage-probes\nignores-panel yes\nrecidive-reads-log yes\nsshd-counts-hour yes\nbans-grow no\n203.0.113.9");
     $state = scan($server);
 
     expect(bannedIps($server))->toBe(['203.0.113.9']);
 
     expect($state)
-        ->fail2ban_bans_permanently->toBeFalse()
+        ->fail2ban_bans_grow->toBeFalse()
         ->and($state->needsFail2banUpdate())->toBeTrue();
 
     Livewire::actingAs($server->user)->test(SecurityPanel::class, ['server' => $server])
-        ->assertSee('fail2ban lets banned addresses back in')
+        ->assertSee('fail2ban can lock people out for good')
         ->assertSee('Update fail2ban');
 
-    scannedServer(banned: "jails sshd, recidive, swage-probes\nignores-panel yes\nrecidive-reads-log yes\nsshd-counts-hour yes\nbans-permanently yes\n203.0.113.9");
+    scannedServer(banned: "jails sshd, recidive, swage-probes, swage-failed-probes\nignores-panel yes\nrecidive-reads-log yes\nsshd-counts-hour yes\nbans-grow yes\n203.0.113.9");
 
     expect(scan($server))
-        ->fail2ban_bans_permanently->toBeTrue()
+        ->fail2ban_bans_grow->toBeTrue()
         ->and(ScannerState::for($server)->needsFail2banUpdate())->toBeFalse();
 });
 
-test('servers whose fail2ban bans visitors following old wordpress links are offered an update', function () {
-    $server = Server::factory()->create();
-
-    scannedServer(banned: "jails sshd, recidive, swage-probes\nignores-panel yes\nrecidive-reads-log yes\nsshd-counts-hour yes\nbans-permanently yes\nprobes-spare-wordpress no\n203.0.113.9");
-    $state = scan($server);
-
-    expect(bannedIps($server))->toBe(['203.0.113.9']);
-
-    expect($state)
-        ->fail2ban_probes_spare_wordpress->toBeFalse()
-        ->and($state->needsFail2banUpdate())->toBeTrue();
-
-    Livewire::actingAs($server->user)->test(SecurityPanel::class, ['server' => $server])
-        ->assertSee('fail2ban bans visitors following old WordPress links')
-        ->assertSee('Update fail2ban');
-
-    scannedServer(banned: "jails sshd, recidive, swage-probes\nignores-panel yes\nrecidive-reads-log yes\nsshd-counts-hour yes\nbans-permanently yes\nprobes-spare-wordpress yes\n203.0.113.9");
-
-    expect(scan($server))
-        ->fail2ban_probes_spare_wordpress->toBeTrue()
-        ->and(ScannerState::for($server)->needsFail2banUpdate())->toBeFalse();
-});
-
-test('the scan script asks whether fail2ban\'s probes filter spares visitors following old wordpress links', function () {
-    expect((new ScanScript('@@M'))->render([]))->toContain("grep -qs 'wp-(admin|login|content|includes|config))$' /etc/fail2ban/filter.d/swage-probes.conf && echo 'probes-spare-wordpress no' || echo 'probes-spare-wordpress yes'");
-});
-
-test('the scan script asks whether fail2ban bans for good', function () {
-    expect((new ScanScript('@@M'))->render([]))->toContain('[ "$(fail2ban-client get sshd bantime 2>/dev/null)" = \'-1\' ] && echo \'bans-permanently yes\' || echo \'bans-permanently no\'');
+test('the scan script asks whether fail2ban\'s bans grow', function () {
+    expect((new ScanScript('@@M'))->render([]))->toContain("grep -qs '^bantime.increment = true' /etc/fail2ban/jail.d/swage.conf && echo 'bans-grow yes' || echo 'bans-grow no'");
 });
 
 test('the scan script asks whether fail2ban\'s sshd jail counts failed logins over an hour', function () {
@@ -704,17 +700,23 @@ test('fail2ban is installed with the server\'s ssh port', function () {
     app()->call([new InstallFail2ban($server), 'handle']);
 
     $shell->assertRan('apt-get install -yq -o DPkg::Lock::Timeout=300 fail2ban');
-    $shell->assertRan("[sshd]\nenabled = true\nport = 2222\nfindtime = 1d\nmaxretry = 10\nbantime = -1\n");
+    $shell->assertRan("bantime = 1h\nfindtime = 10m\nmaxretry = 5\nbackend = systemd\n");
+    $shell->assertRan("bantime.increment = true\nbantime.maxtime = 4w\n");
+    $shell->assertRan("[Definition]\ndbpurgeage = 8w\n");
+    $shell->assertRan("[sshd]\nenabled = true\nport = 2222\nfindtime = 1d\nmaxretry = 10\n\n");
     $shell->assertRan("[recidive]\nenabled = true\nbackend = auto\nbantime = 1w");
-    $shell->assertRan("[swage-probes]\nenabled = true\nport = http,https\nfilter = swage-probes\nlogpath = /var/log/nginx/*access.log\nbackend = auto\nfindtime = 1d\nmaxretry = 5\nbantime = -1\n");
+    $shell->assertRan("[swage-probes]\nenabled = true\nport = http,https\nfilter = swage-probes\nlogpath = /var/log/nginx/*access.log\nbackend = auto\nfindtime = 1d\nmaxretry = 5\nignoreip = ");
+    $shell->assertRan("[swage-failed-probes]\nenabled = true\nport = http,https\nfilter = swage-failed-probes\nlogpath = /var/log/nginx/*access.log\nbackend = auto\nfindtime = 1d\nmaxretry = 20\nignoreip = ");
+    $shell->assertRan("cat > /etc/fail2ban/filter.d/swage-failed-probes.conf <<'CONF'");
     $shell->assertRan('prefregex = ^<HOST> \S+ \S+ \[\] "[A-Z]+ <F-CONTENT>[^ "]+[^"]*" \d{3}</F-CONTENT>');
-    $shell->assertRan('(?i:\.(sql|bak|old|swp|tar|gz|zip|7z|rar)(?=[?\s"]|$))[^"]*" 40[34]$');
-    $shell->assertRan('(?i:/wp-(admin|login|content|includes))[^"]*" 40[34]$');
-    $shell->assertRan("(?i:/node_modules/)\n            (?i:/wp-config)\n");
-    $shell->assertRan("failregex = (?i:/\.(env|git|svn|hg|aws|ssh|docker|vscode|idea|DS_Store|htpasswd|htaccess|npmrc))\n            (?i:/node_modules/)\n            (?i:/wp-");
-    $shell->assertRan('(?i:(\.\./|%%2e%%2e))');
+    $shell->assertRan("failregex = ^[^?\"\\s]*?(?i:/wp-(admin|login))[^\"]*\" 40[34]$\n            ^[^?\"\\s]*?(?i:\\.(sql|bak|old|swp|tar|gz|zip|7z|rar)(?=[?\\s\"]|$))[^\"]*\" 40[34]$\n");
+    $shell->assertRan("failregex = ^[^?\"\\s]*?(?i:/\\.(env|git|svn|hg|aws|ssh|docker|vscode|idea|DS_Store|htpasswd|htaccess|npmrc))\n            ^[^?\"\\s]*?(?i:/node_modules/)\n            ^[^?\"\\s]*?(?i:/wp-config)\n");
+    $shell->assertRan('^[^?"\s]*?(?i:(\.\./|%%2e%%2e))');
+    $shell->assertRan('^[^?"\s]*?(?i:/(pma|myadmin)(?=[/.?\s"]|$))');
     $shell->assertRan('ignoreip = 127.0.0.1/8 ::1 @SWAGE_PANEL_ADDRESS@ 173.245.48.0/20');
+    $shell->assertRan("action = %(action_)s\n         swage-nginx-deny\n\n[swage-failed-probes]");
     $shell->assertRan("action = %(action_)s\n         swage-nginx-deny\n\n[recidive]\naction = %(action_)s\n         swage-nginx-deny");
+    expect($shell->lastScript())->not->toContain('bantime = -1');
     $shell->assertRan("cat > /etc/fail2ban/action.d/swage-nginx-deny.conf <<'CONF'\n[Definition]");
     $shell->assertRan("actionban = grep -qxF 'deny <ip>;' <file> || echo 'deny <ip>;' >> <file>\n            nginx -t -q && systemctl reload nginx");
     $shell->assertRan("actionunban = grep -vxF 'deny <ip>;' <file> > <file>.tmp; mv <file>.tmp <file>");
@@ -724,8 +726,7 @@ test('fail2ban is installed with the server\'s ssh port', function () {
         ->fail2ban_ignores_panel->toBeTrue()
         ->fail2ban_recidive_reads_log->toBeTrue()
         ->fail2ban_sshd_counts_hour->toBeTrue()
-        ->fail2ban_bans_permanently->toBeTrue()
-        ->fail2ban_probes_spare_wordpress->toBeTrue();
+        ->fail2ban_bans_grow->toBeTrue();
 });
 
 test('fail2ban never bans the address swage connects from', function () {
@@ -746,11 +747,12 @@ test('fail2ban never bans the address swage connects from', function () {
         ->and(strpos($script, 'panel_address=${SSH_CLIENT'))->toBeLessThan(strpos($script, 'systemctl restart fail2ban'));
 });
 
-test('the scan script reads the probes jail\'s bans and reloads it when a new access log appears', function () {
+test('the scan script reads the probes jails\' bans and reloads them when a new access log appears', function () {
     $script = (new ScanScript('@@M'))->render([]);
 
-    expect($script)->toContain('for jail in sshd recidive swage-probes; do')
-        ->and($script)->toContain('fail2ban-client reload swage-probes');
+    expect($script)->toContain('for jail in sshd recidive swage-probes swage-failed-probes; do')
+        ->and($script)->toContain('for jail in swage-probes swage-failed-probes; do')
+        ->and($script)->toContain('fail2ban-client reload "$jail"');
 });
 
 test('only people who manage the server can change the scanner, and others cannot see it', function () {
@@ -1097,6 +1099,37 @@ test('the panel copes with tens of thousands of bans, and scans keep them in ste
     Fail2banBan::sync($server->id, ['10.0.5.1', '192.0.2.4']);
 
     expect(bannedIps($server))->toBe(['10.0.5.1', '192.0.2.4']);
+});
+
+test('one fail2ban ban can be lifted', function () {
+    $shell = fakeShell();
+    $server = Server::factory()->create();
+    ScannerState::for($server)->update(['fail2ban_installed' => true]);
+    Fail2banBan::sync($server->id, ['203.0.113.9', '192.0.2.4']);
+
+    Livewire::actingAs($server->user)->test(SecurityPanel::class, ['server' => $server])
+        ->assertSee('Unban')
+        ->call('unban', '203.0.113.9');
+
+    expect($shell->lastScript())->toContain("fail2ban-client unban '203.0.113.9'")
+        ->and(bannedIps($server))->toBe(['192.0.2.4'])
+        ->and($server->tasks()->first()->name)->toBe("Lifting fail2ban's ban on 203.0.113.9");
+});
+
+test('only addresses fail2ban banned can be unbanned, by people who manage the server', function () {
+    $shell = fakeShell();
+    $server = Server::factory()->create();
+    ScannerState::for($server)->update(['fail2ban_installed' => true]);
+    Fail2banBan::sync($server->id, ['203.0.113.9']);
+
+    Livewire::actingAs($server->user)->test(SecurityPanel::class, ['server' => $server])
+        ->call('unban', "203.0.113.10'; reboot")
+        ->assertNotFound();
+
+    Livewire::actingAs(User::factory()->create())->test(SecurityPanel::class, ['server' => $server])->assertForbidden();
+
+    expect($shell->ran)->toBe([])
+        ->and(bannedIps($server))->toBe(['203.0.113.9']);
 });
 
 test('every fail2ban ban can be lifted at once', function () {

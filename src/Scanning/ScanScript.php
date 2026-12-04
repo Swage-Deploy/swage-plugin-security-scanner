@@ -77,6 +77,7 @@ final readonly class ScanScript
         $maxBytes = self::MAX_BYTES_PER_FILE;
         $maxLines = self::MAX_JOURNAL_LINES;
         $probesJail = InstallFail2ban::PROBES_JAIL;
+        $failedJail = InstallFail2ban::FAILED_PROBES_JAIL;
         $sources = implode(' + ', self::JOURNAL_SOURCES);
 
         return <<<BASH
@@ -104,13 +105,9 @@ final readonly class ScanScript
             fail2ban-client status recidive 2>/dev/null | grep -q 'File list' && echo 'recidive-reads-log yes' || echo 'recidive-reads-log no'
             # Jails installed before SSH failures were counted over an hour miss attackers who pace their guesses.
             [ "\$(fail2ban-client get sshd findtime 2>/dev/null)" -ge 3600 ] 2>/dev/null && echo 'sshd-counts-hour yes' || echo 'sshd-counts-hour no'
-            # Jails installed before bans were permanent let addresses back in after an hour.
-            [ "\$(fail2ban-client get sshd bantime 2>/dev/null)" = '-1' ] && echo 'bans-permanently yes' || echo 'bans-permanently no'
-            # Probes filters written before WordPress's paths only counted when they failed ban visitors to redirected links.
-            if [ -f /etc/fail2ban/filter.d/{$probesJail}.conf ]; then
-                grep -qs 'wp-(admin|login|content|includes|config))\$' /etc/fail2ban/filter.d/{$probesJail}.conf && echo 'probes-spare-wordpress no' || echo 'probes-spare-wordpress yes'
-            fi
-            for jail in sshd recidive {$probesJail}; do
+            # Jails installed before bans grew ban for good, or let addresses back in after an hour however often they return.
+            grep -qs '^bantime.increment = true' /etc/fail2ban/jail.d/swage.conf && echo 'bans-grow yes' || echo 'bans-grow no'
+            for jail in sshd recidive {$probesJail} {$failedJail}; do
                 fail2ban-client status "\$jail" 2>/dev/null | sed -n 's/.*Banned IP list:[[:space:]]*//p'
             done
         fi
@@ -141,9 +138,11 @@ final readonly class ScanScript
             tail -c +\$(( start + 1 )) -- "\$f" | head -c "\$length"
         done
 
-        # fail2ban only finds the logs its probes jail reads when it loads the jail, so a new site's log needs a reload.
-        if [ -n "\$new_log" ] && command -v fail2ban-client > /dev/null 2>&1 && fail2ban-client status {$probesJail} > /dev/null 2>&1; then
-            fail2ban-client reload {$probesJail} > /dev/null 2>&1
+        # fail2ban only finds the logs its probes jails read when it loads them, so a new site's log needs a reload.
+        if [ -n "\$new_log" ] && command -v fail2ban-client > /dev/null 2>&1; then
+            for jail in {$probesJail} {$failedJail}; do
+                fail2ban-client status "\$jail" > /dev/null 2>&1 && fail2ban-client reload "\$jail" > /dev/null 2>&1
+            done
         fi
 
         section end
@@ -233,14 +232,9 @@ final readonly class ScanScript
             $rest = str_replace($sshd[0], '', $rest);
         }
 
-        if (preg_match('/^bans-permanently (yes|no)$/m', $rest, $permanent)) {
-            $result->fail2banBansPermanently = $permanent[1] === 'yes';
-            $rest = str_replace($permanent[0], '', $rest);
-        }
-
-        if (preg_match('/^probes-spare-wordpress (yes|no)$/m', $rest, $wordpress)) {
-            $result->fail2banProbesSpareWordPress = $wordpress[1] === 'yes';
-            $rest = str_replace($wordpress[0], '', $rest);
+        if (preg_match('/^bans-grow (yes|no)$/m', $rest, $grow)) {
+            $result->fail2banBansGrow = $grow[1] === 'yes';
+            $rest = str_replace($grow[0], '', $rest);
         }
 
         if (preg_match('/^jails ?(.*)$/m', $rest, $jails)) {

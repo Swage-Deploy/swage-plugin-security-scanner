@@ -9,8 +9,8 @@ use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 
 /**
- * An address fail2ban had banned on a server at the last scan, in any jail. Bans are permanent, so a server can have
- * many of them: they are kept as rows, rather than one list, so the panel can page through them and leave them out of
+ * An address fail2ban had banned on a server at the last scan, in any jail. Bans can last weeks, and earlier versions
+ * banned for good, so a server can have many of them: they are kept as rows, rather than one list, so the panel can page through them and leave them out of
  * other lists in the database.
  */
 #[Table('security_scanner_fail2ban_bans')]

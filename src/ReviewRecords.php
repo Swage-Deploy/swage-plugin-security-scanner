@@ -75,8 +75,7 @@ class ReviewRecords
                 'could_ban_swage' => $state->fail2banCanBanPanel(),
                 'misses_repeat_offenders' => $state->fail2banMissesRepeatOffenders(),
                 'misses_paced_ssh_guessing' => $state->fail2banMissesPacedSsh(),
-                'misses_permanent_bans' => $state->fail2banBansTemporarily(),
-                'misses_sparing_wordpress_visitors' => $state->fail2banBansWordPressVisitors(),
+                'misses_growing_bans' => $state->fail2banMissesGrowingBans(),
                 'misses_probes' => $state->fail2banMissesProbes(),
             ],
         ];
@@ -103,13 +102,14 @@ class ReviewRecords
         the server. The snapshot's accounts sections are what exists.
 
         Hostile addresses that are neither banned nor blocked are normal. Most are scanners that come and go, fail2ban
-        only bans an address once it passes its jail's limit in a day, and then bans it for good unless
-        misses_permanent_bans is true, and banned_by_fail2ban only says whether it was banned at the last scan. People
-        are not expected to block addresses by hand to keep up, so don't report that the blocked list is short, and
-        don't suggest blocking addresses fail2ban can deal with. Only report hostile addresses when fail2ban is missing
-        or not keeping up, as its misses_ fields say, when one address attacks far harder than the rest without being
-        banned, or when one did more than fail, such as logging in. When fail2ban is missing, suggest installing it from
-        the server's Security scanner tab, and when a misses_ field is true, suggest updating it there.
+        only bans an address once it passes its jail's limit in a day, its bans start at an hour and double each time
+        the address is banned again, up to four weeks, and banned_by_fail2ban only says whether it was banned at the
+        last scan. An address that comes back after its ban ends is fail2ban working as meant, not a miss. People are
+        not expected to block addresses by hand to keep up, so don't report that the blocked list is short, and don't
+        suggest blocking addresses fail2ban can deal with. Only report hostile addresses when fail2ban is missing or not
+        keeping up, as its misses_ fields say, when one address attacks far harder than the rest without being banned,
+        or when one did more than fail, such as logging in. When fail2ban is missing, suggest installing it from the
+        server's Security scanner tab, and when a misses_ field is true, suggest updating it there.
 
         Many addresses each making a few SSH guesses is a spread-out attack that fail2ban's per-address limits are not
         meant to catch. Don't suggest lowering fail2ban's limits for it, which would ban real people who mistype.

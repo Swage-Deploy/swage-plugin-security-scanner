@@ -22,6 +22,7 @@ use Swage\SecurityScanner\Jobs\BlockAddress;
 use Swage\SecurityScanner\Jobs\InstallFail2ban;
 use Swage\SecurityScanner\Jobs\ScanServerLogs;
 use Swage\SecurityScanner\Jobs\UnbanAllFail2ban;
+use Swage\SecurityScanner\Jobs\UnbanFail2banAddress;
 use Swage\SecurityScanner\Jobs\UnblockAddress;
 use Swage\SecurityScanner\Jobs\UpdateFail2banTrustedAddresses;
 use Swage\SecurityScanner\Models\BlockedAddress;
@@ -301,6 +302,23 @@ class SecurityPanel extends Component
             : __('Installing fail2ban. It shows as installed after the next scan.'));
     }
 
+    /**
+     * Lift fail2ban's ban on one address, such as a person banned by mistake. It leaves the list straight away, rather
+     * than at the next scan.
+     */
+    public function unban(string $ip): void
+    {
+        $this->authorize('update', $this->server);
+
+        $ban = $this->bans()->where('ip', $ip)->firstOrFail();
+
+        UnbanFail2banAddress::dispatch($this->server, $ban->ip);
+
+        $ban->delete();
+
+        Flux::toast(variant: 'success', text: __('Lifting fail2ban\'s ban on :ip.', ['ip' => $ban->ip]));
+    }
+
     public function unbanAll(): void
     {
         $this->authorize('update', $this->server);
@@ -372,8 +390,8 @@ class SecurityPanel extends Component
     }
 
     /**
-     * The addresses fail2ban has banned, with what they did in the last day, busiest first. Bans are permanent, so
-     * most banned addresses have nothing recorded in the last day: they follow, newest ban first.
+     * The addresses fail2ban has banned, with what they did in the last day, busiest first. Bans can last weeks, so
+     * many banned addresses have nothing recorded in the last day: they follow, newest ban first.
      *
      * @return LengthAwarePaginator<int, array{ip: string, total: int, kinds: array<string, int>, last_seen_at: CarbonInterface|null, blocked: bool}>
      */
